@@ -57,7 +57,7 @@ function hostOf(u) {
 
 
 // Arabic -> English keywords via Wikipedia langlinks + common words
-const AR_EN={احمر:"red",أحمر:"red",ازرق:"blue",أزرق:"blue",اخضر:"green",أخضر:"green",اصفر:"yellow",أصفر:"yellow",اسود:"black",أسود:"black",ابيض:"white",أبيض:"white",وردي:"pink",برتقالي:"orange",بنفسجي:"purple",كبير:"big",صغير:"small",جميل:"beautiful",جديد:"new",قط:"cat",كلب:"dog",حصان:"horse",طائر:"bird",سمك:"fish",شجرة:"tree",زهرة:"flower",سيارة:"car",بيت:"house",بحر:"sea",جبل:"mountain",قمر:"moon",شمس:"sun",نجوم:"stars",طفل:"child",رجل:"man",امرأة:"woman",مدينة:"city",طبيعة:"nature",غروب:"sunset",مطر:"rain",ثلج:"snow",نار:"fire",ماء:"water",اكل:"food",طعام:"food",كتاب:"book",هاتف:"phone",كمبيوتر:"computer",روبوت:"robot",فضاء:"space",كرة:"ball",قدم:"football"};
+const AR_EN={احمر:"red",أحمر:"red",ازرق:"blue",أزرق:"blue",اخضر:"green",أخضر:"green",اصفر:"yellow",أصفر:"yellow",اسود:"black",أسود:"black",ابيض:"white",أبيض:"white",وردي:"pink",برتقالي:"orange",بنفسجي:"purple",كبير:"big",صغير:"small",جميل:"beautiful",جديد:"new",قط:"cat",كلب:"dog",حصان:"horse",طائر:"bird",سمك:"fish",شجرة:"tree",زهرة:"flower",سيارة:"car",بيت:"house",بحر:"sea",جبل:"mountain",قمر:"moon",شمس:"sun",نجوم:"stars",طفل:"child",رجل:"man",امرأة:"woman",مدينة:"city",طبيعة:"nature",غروب:"sunset",مطر:"rain",ثلج:"snow",نار:"fire",ماء:"water",اكل:"food",طعام:"food",كتاب:"book",هاتف:"phone",كمبيوتر:"computer",روبوت:"robot",فضاء:"space",كرة:"ball",قدم:"football",موقع:"website",قرآني:"quran",قران:"quran",قرآن:"quran",ابحث:"",على:"",اريد:"",أريد:"",كيف:"how",تعلم:"learn",الامن:"security",الأمن:"security",سيبراني:"cyber"};
 async function arToEn(q){
   if(!/[\u0600-\u06FF]/.test(q)) return q;
   const words=q.split(/\s+/).filter(Boolean); const out=[];
