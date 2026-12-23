@@ -626,6 +626,21 @@ mix-blend-mode:screen;animation:ringRotate 7s linear infinite}
 .bg-hero{background:url('/assets/ring-exact.webp') right 8vh/72vw auto no-repeat,#01030a;opacity:.95}
 @media(min-width:900px){.bg-hero{background-size:52vw auto}}
 .card img{loading:eager}
+
+/* clean: black only, no extra buttons */
+nav.mainnav,.hero-btns,.trending,#themeBtn{display:none!important}
+body{background:#000!important}
+
+/* light + smooth */
+*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.bg-hero{animation:none!important}
+.exact-home{animation:none!important}
+.card,.tab,.searchbar{transition:transform .18s ease,box-shadow .18s ease!important}
+html{scroll-behavior:smooth}
+
+/* search input full text visible */
+.search-bar input{flex:1 1 auto!important;min-width:0!important;width:100%!important;font-size:15px!important}
+@media(max-width:560px){.sparkle-btn{min-width:64px!important;height:48px!important;padding:0 12px!important}.search-bar{gap:6px!important;padding-inline:14px 6px!important}}
 </style>
 </head>
 <body>
