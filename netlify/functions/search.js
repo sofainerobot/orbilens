@@ -12,7 +12,7 @@ exports.handler = async (event) => {
   }
   try {
     const data = await doSearch(type, q, lang);
-    return { statusCode: 200,
+    return { statusCode: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' },
       headers: { "Content-Type": "application/json; charset=utf-8" },
       body: JSON.stringify(data) };
   } catch (e) {
