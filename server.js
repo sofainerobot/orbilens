@@ -46,6 +46,8 @@ function stripTags(s) {
     .replace(/<[^>]+>/g, " ")
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&#[xX]([0-9a-fA-F]+);/g, (_, n) => String.fromCharCode(parseInt(n, 16)))
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -266,8 +268,12 @@ function buildAnswer(q, wiki, web) {
   }
   const snippets = web.filter((w) => w.snippet).slice(0, 3);
   if (snippets.length) {
+    const clean = (x) => x
+      .replace(/^.*?\b(?:hours?|days?|weeks?|months?) ago\b[^A-Za-z\u0600-\u06FF]*/i, "")
+      .replace(/^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}, \d{4}\s*\S?\s*/i, "")
+      .trim();
     return {
-      text: snippets.map((s) => s.snippet).join(" "),
+      text: snippets.map((s) => clean(s.snippet)).join(" "),
       sourceTitle: snippets[0].title,
       sourceUrl: snippets[0].url,
     };
