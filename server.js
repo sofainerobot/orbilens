@@ -331,7 +331,7 @@ async function doSearch(type, q, lang) {
         results = results.concat(bing);
       }
     } else if (type === "videos") {
-      results = await safe(youtubeVideos(q));
+      results = await safe(youtubeVideos(qEn));
     } else if (type === "files") {
       const [arch, pdfs] = await Promise.all([
         safe(archiveFiles(q)),
@@ -344,18 +344,18 @@ async function doSearch(type, q, lang) {
     } else if (type === "ai") {
       const [wiki, web] = await Promise.all([
         safe(wikipedia(q, lang)),
-        safe(bingWeb(q, 10)),
+        safe(bingWeb(qEn, 10)),
       ]);
       answer = learnGuide(q) || buildAnswer(q, wiki, web);
       results = wiki.concat(web);
     } else {
       // web: Bing results + knowledge card from Wikipedia
       const [web, wiki] = await Promise.all([
-        safe(bingWeb(q, 12)),
+        safe(bingWeb(qEn, 12)),
         safe(wikipedia(q, lang)),
       ]);
       answer = learnGuide(q) || buildAnswer(q, wiki, web);
-      results = web.length ? web : wiki;
+      results = /[\u0600-\u06FF]/.test(q) && wiki.length ? wiki.concat(web) : (web.length ? web : wiki);
     }
 
     // de-duplicate by URL

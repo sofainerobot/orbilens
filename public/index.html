@@ -786,7 +786,7 @@ header{padding-inline:14px!important}
       </aside>
 
       <div class="dash-main">
-        <div class="dash-top">
+        <div class="dash-top"><button id="backBtn" class="icon-btn" title="Back" style="display:flex!important">←</button>
           <div class="search-wrap">
             <form class="search-bar" id="searchForm2" autocomplete="off">
               <input id="searchInput2" type="text" placeholder="Prompt..." aria-label="Search">
@@ -1373,7 +1373,7 @@ document.querySelectorAll("[data-dash]").forEach((b) =>
     } else if (nav === "settings") togglePanel("#settingsPanel");
     else if (nav === "help") toast(t().about);
   }));
-$("#filtersBtn").addEventListener("click", () => togglePanel("#settingsPanel"));
+document.getElementById("backBtn")?.addEventListener("click",showHome); $("#filtersBtn").addEventListener("click", () => togglePanel("#settingsPanel"));
 $("#bellBtn").addEventListener("click", () => {
   showHome();
   setTimeout(() => document.getElementById("trending")
