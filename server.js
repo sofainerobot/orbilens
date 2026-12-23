@@ -308,12 +308,12 @@ function learnGuide(q){
 }
 
 
-async function aiAnswer(q,lang){
+async function aiAnswer(q,lang,ctx=""){
   const sys="You are ORBILENS AI. Answer clearly and helpfully in the same language as the user. If asked how to learn something, give a step-by-step plan from zero.";
   try{
     if(process.env.GROQ_API_KEY){
-      const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.GROQ_API_KEY},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:[{role:"system",content:sys},{role:"user",content:q}]})});
-      const d=await r.json(); const t=d.choices?.[0]?.message?.content; if(t) return {text:t,sourceTitle:"ORBILENS AI",sourceUrl:""};
+      const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.GROQ_API_KEY},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:[{role:"system",content:sys},{role:"user",content:q+(ctx?"\n\nSources:\n"+ctx+"\nAnswer using sources, correct only, no markdown **.":"")}]})});
+      const d=await r.json(); const t=d.choices?.[0]?.message?.content; if(t) return {text:t.replace(/\*\*/g,""),sourceTitle:"ORBILENS AI",sourceUrl:""};
     }
   }catch{}
   try{
@@ -380,7 +380,7 @@ async function doSearch(type, q, lang) {
         safe(wikipedia(q, lang)),
         safe(bingWeb(qEn.split(" ").reverse().join(" "), 10)),
       ]);
-      answer = learnGuide(q) || await aiAnswer(q,lang) || buildAnswer(q, wiki, web);
+      answer = learnGuide(q) || await aiAnswer(q,lang,(wiki.concat(web)).slice(0,5).map(r=>r.title+": "+(r.snippet||"")).join("\n")) || buildAnswer(q, wiki, web);
       results = wiki.concat(web);
     } else {
       // web: Bing results + knowledge card from Wikipedia
@@ -388,7 +388,7 @@ async function doSearch(type, q, lang) {
         safe(bingWeb(qEn.split(" ").reverse().join(" "), 12)),
         safe(wikipedia(q, lang)),
       ]);
-      answer = learnGuide(q) || await aiAnswer(q,lang) || buildAnswer(q, wiki, web);
+      answer = learnGuide(q) || await aiAnswer(q,lang,(wiki.concat(web)).slice(0,5).map(r=>r.title+": "+(r.snippet||"")).join("\n")) || buildAnswer(q, wiki, web);
       results = /[\u0600-\u06FF]/.test(q) && wiki.length ? wiki.concat(web) : (web.length ? web : wiki);
     }
 
