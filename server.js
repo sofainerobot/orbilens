@@ -278,6 +278,17 @@ async function githubCode(q, count = 14) {
   }));
 }
 
+
+function learnGuide(q){
+  if(!/كيف|اتعلم|أتعلم|تعلم|شرح|من الصفر|how to learn|learn/i.test(q)) return null;
+  const topic=q.replace(/كيف|اتعلم|أتعلم|تعلم|شرح|من الصفر|how to learn|learn/gi,"").trim()||q;
+  const ar=/[\u0600-\u06FF]/.test(q);
+  const text=ar?
+`خطة تعلّم ${topic} من الصفر:\n1) الأساسيات: افهم المفاهيم الأولى والمصطلحات، وابدأ بمصدر واحد للمبتدئين دون تشتيت.\n2) التطبيق: طبّق كل درس عمليًا في نفس اليوم، ولا تنتقل لما بعده قبل إتقانه.\n3) المشاريع الصغيرة: ابنِ مشاريع بسيطة تجمع ما تعلمته.\n4) المستوى المتوسط: تعمّق في المواضيع الفرعية وحلّ تمارين وتحديات.\n5) الاحتراف: مشاريع حقيقية، متابعة آخر التطورات، والمشاركة في مجتمع المجال.\nنصيحة: ساعة يوميًا بانتظام أفضل من ساعات متقطعة. المصادر والنتائج أسفله مرتبة لتبدأ منها.`:
+`Learn ${topic} from zero:\n1) Basics first: core concepts and terms from one beginner source.\n2) Practice daily: apply every lesson the same day.\n3) Small projects combining what you learned.\n4) Intermediate topics + exercises/challenges.\n5) Real projects, stay updated, join the community.\nOne focused hour daily beats irregular marathons. Start with the sources below.`;
+  return {text, sourceTitle:"ORBILENS Guide", sourceUrl:""};
+}
+
 // ---------- AI answer (extractive, from live sources) ----------
 function buildAnswer(q, wiki, web) {
   const top = wiki.find((w) => w.snippet && w.snippet.length > 120);
@@ -335,7 +346,7 @@ async function doSearch(type, q, lang) {
         safe(wikipedia(q, lang)),
         safe(bingWeb(q, 10)),
       ]);
-      answer = buildAnswer(q, wiki, web);
+      answer = learnGuide(q) || buildAnswer(q, wiki, web);
       results = wiki.concat(web);
     } else {
       // web: Bing results + knowledge card from Wikipedia
@@ -343,7 +354,7 @@ async function doSearch(type, q, lang) {
         safe(bingWeb(q, 12)),
         safe(wikipedia(q, lang)),
       ]);
-      answer = buildAnswer(q, wiki, web);
+      answer = learnGuide(q) || buildAnswer(q, wiki, web);
       results = web.length ? web : wiki;
     }
 
