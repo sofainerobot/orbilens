@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: orbilens-search
+    name: orbilens
     runtime: node
     plan: free
     buildCommand: ""
