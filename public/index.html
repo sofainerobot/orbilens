@@ -1057,6 +1057,7 @@ async function doSearch(q) {
   q = (q || "").trim();
   if (!q && state.imageQuery) q = state.imageQuery;
   if (!q) { toast(t().typeFirst); return; }
+  if (/صورة|صور|image|photo|picture/i.test(q)) { state.type = "images"; q = q.replace(/اريد|أريد|صورة|صور|image|photo|picture|ل(?=\S)/gi, "").trim() || q; renderTabs(); }
   state.query = q;
   $("#searchInput").value = q;
   $("#searchInput2").value = q;

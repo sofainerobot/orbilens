@@ -55,6 +55,25 @@ function hostOf(u) {
   try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; }
 }
 
+
+// Arabic -> English keywords via Wikipedia langlinks + common words
+const AR_EN={احمر:"red",أحمر:"red",ازرق:"blue",أزرق:"blue",اخضر:"green",أخضر:"green",اصفر:"yellow",أصفر:"yellow",اسود:"black",أسود:"black",ابيض:"white",أبيض:"white",وردي:"pink",برتقالي:"orange",بنفسجي:"purple",كبير:"big",صغير:"small",جميل:"beautiful",جديد:"new",قط:"cat",كلب:"dog",حصان:"horse",طائر:"bird",سمك:"fish",شجرة:"tree",زهرة:"flower",سيارة:"car",بيت:"house",بحر:"sea",جبل:"mountain",قمر:"moon",شمس:"sun",نجوم:"stars",طفل:"child",رجل:"man",امرأة:"woman",مدينة:"city",طبيعة:"nature",غروب:"sunset",مطر:"rain",ثلج:"snow",نار:"fire",ماء:"water",اكل:"food",طعام:"food",كتاب:"book",هاتف:"phone",كمبيوتر:"computer",روبوت:"robot",فضاء:"space",كرة:"ball",قدم:"football"};
+async function arToEn(q){
+  if(!/[\u0600-\u06FF]/.test(q)) return q;
+  const words=q.split(/\s+/).filter(Boolean); const out=[];
+  for(const w of words){
+    const clean=w.replace(/^ال/,"");
+    if(AR_EN[w]||AR_EN[clean]){out.push(AR_EN[w]||AR_EN[clean]);continue;}
+    try{
+      const d=await fetchJson("https://ar.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1&prop=langlinks&lllang=en&gsrsearch="+encodeURIComponent(w),6000);
+      const pages=Object.values(d.query?.pages||{});
+      const en=pages[0]?.langlinks?.[0]?.["*"];
+      if(en) out.push(en);
+    }catch{}
+  }
+  return out.join(" ")||q;
+}
+
 // ---------- Web search (Bing) ----------
 function decodeBingUrl(href) {
   try {
@@ -287,14 +306,15 @@ async function doSearch(type, q, lang) {
     const safe = (p) => p.catch(() => []);
     let results = [], answer = null;
 
+    const qEn = await arToEn(q);
     if (type === "images") {
-      results = await safe(commonsImages(q));
+      results = await safe(commonsImages(qEn));
       if (results.length < 8) {
-        results = results.concat(await safe(wikiImages(q, lang)));
+        results = results.concat(await safe(wikiImages(qEn, "en")));
       }
       if (results.length < 8) {
-        const words = q.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-        const bing = (await safe(bingImages(q))).filter((r) =>
+        const words = qEn.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+        const bing = (await safe(bingImages(qEn))).filter((r) =>
           words.some((w) => (r.title + " " + r.url).toLowerCase().includes(w))
         );
         results = results.concat(bing);
