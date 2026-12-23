@@ -130,6 +130,14 @@ async function wikipedia(q, lang) {
 }
 
 
+
+async function tavilyWeb(q,count=12){
+  const r=await fetch("https://api.tavily.com/search",{method:"POST",headers:{"Content-Type":"application/json","X-Tavily-Access-Mode":"keyless",...(process.env.TAVILY_API_KEY?{Authorization:"Bearer "+process.env.TAVILY_API_KEY}:{})},body:JSON.stringify({query:q,max_results:count,include_answer:true})});
+  const d=await r.json();
+  if(!d.results?.length) throw new Error("tavily empty");
+  return d.results.map(x=>({title:x.title,url:x.url,source:hostOf(x.url),snippet:stripTags(x.content||"").slice(0,300),thumb:null,date:x.published_date||null}));
+}
+
 async function braveWeb(q,count=12){
   const html=await fetchText("https://search.brave.com/search?q="+encodeURIComponent(q));
   const out=[];const seen=new Set();
@@ -378,14 +386,14 @@ async function doSearch(type, q, lang) {
     } else if (type === "ai") {
       const [wiki, web] = await Promise.all([
         safe(wikipedia(q, lang)),
-        safe(bingWeb(qEn.split(" ").reverse().join(" "), 10)),
+        safe(tavilyWeb(q,10).catch(()=>bingWeb(qEn.split(" ").reverse().join(" "),10))),
       ]);
       answer = learnGuide(q) || await aiAnswer(q,lang,(wiki.concat(web)).slice(0,5).map(r=>r.title+": "+(r.snippet||"")).join("\n")) || buildAnswer(q, wiki, web);
       results = wiki.concat(web);
     } else {
       // web: Bing results + knowledge card from Wikipedia
       const [web, wiki] = await Promise.all([
-        safe(bingWeb(qEn.split(" ").reverse().join(" "), 12)),
+        safe(tavilyWeb(q,12).catch(()=>bingWeb(qEn.split(" ").reverse().join(" "),12))),
         safe(wikipedia(q, lang)),
       ]);
       answer = learnGuide(q) || await aiAnswer(q,lang,(wiki.concat(web)).slice(0,5).map(r=>r.title+": "+(r.snippet||"")).join("\n")) || buildAnswer(q, wiki, web);
