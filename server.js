@@ -1,0 +1,397 @@
+// NEXORA - Futuristic AI Search Engine
+// Zero-dependency Node server: static site + real multi-source search API.
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const { URL } = require("url");
+
+const PORT = process.env.PORT || 3000;
+const PUBLIC = path.join(__dirname, "public");
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+
+const cache = new Map();
+function cached(key, ttlMs, fn) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.t < ttlMs) return Promise.resolve(hit.v);
+  return fn().then((v) => {
+    cache.set(key, { t: Date.now(), v });
+    if (cache.size > 200) cache.delete(cache.keys().next().value);
+    return v;
+  });
+}
+
+async function fetchText(url, ms = 12000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, {
+      headers: { "User-Agent": UA, "Accept-Language": "en-US,en;q=0.9,ar;q=0.8" },
+      signal: ctrl.signal,
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function fetchJson(url, ms = 12000) {
+  return JSON.parse(await fetchText(url, ms));
+}
+
+function stripTags(s) {
+  return (s || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function hostOf(u) {
+  try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; }
+}
+
+// ---------- Web search (Bing) ----------
+function decodeBingUrl(href) {
+  try {
+    const u = new URL(href, "https://www.bing.com");
+    const enc = u.searchParams.get("u");
+    if (enc && enc.startsWith("a1")) {
+      return Buffer.from(enc.slice(2), "base64").toString("utf8");
+    }
+    return href;
+  } catch { return href; }
+}
+
+async function bingWeb(q, count = 12) {
+  const html = await fetchText(
+    "https://www.bing.com/search?q=" + encodeURIComponent(q) + "&count=" + count
+  );
+  const results = [];
+  const blocks = html.split(/<li class="b_algo"/).slice(1);
+  for (const b of blocks) {
+    const a = b.match(/<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
+    if (!a) continue;
+    const url = decodeBingUrl(a[1].replace(/&amp;/g, "&"));
+    const title = stripTags(a[2]);
+    const p = b.match(/<p[^>]*>([\s\S]*?)<\/p>/);
+    const snippet = p ? stripTags(p[1]) : "";
+    if (title && url.startsWith("http")) {
+      const dm = snippet.match(/(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{4}-\d{2}-\d{2}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}, \d{4})/);
+      results.push({ title, url, source: hostOf(url), snippet, date: dm ? dm[1] : null });
+    }
+    if (results.length >= count) break;
+  }
+  return results;
+}
+
+// ---------- Wikipedia (AI answer + knowledge) ----------
+async function wikipedia(q, lang) {
+  const wikiLang = lang === "ar" ? "ar" : "en";
+  const api =
+    `https://${wikiLang}.wikipedia.org/w/api.php?action=query&format=json` +
+    `&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=6` +
+    `&prop=extracts|pageimages&exintro=1&explaintext=1&exchars=900` +
+    `&piprop=thumbnail&pithumbsize=400`;
+  const data = await fetchJson(api);
+  const pages = Object.values(data?.query?.pages || {}).sort(
+    (a, b) => (a.index || 0) - (b.index || 0)
+  );
+  return pages.map((p) => ({
+    title: p.title,
+    url: `https://${wikiLang}.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}`,
+    source: wikiLang + ".wikipedia.org",
+    snippet: (p.extract || "").slice(0, 420),
+    thumb: p.thumbnail?.source || null,
+  }));
+}
+
+// ---------- Images (Bing Images + Wikimedia Commons fallback) ----------
+async function bingImages(q, count = 24) {
+  const html = await fetchText(
+    "https://www.bing.com/images/search?q=" + encodeURIComponent(q) + "&form=HDRSC2"
+  );
+  const results = [];
+  const seen = new Set();
+  const field = (chunk, name) => {
+    const m = chunk.match(new RegExp("&quot;" + name + "&quot;:&quot;(.*?)&quot;"));
+    return m ? m[1].replace(/\\\//g, "/").replace(/&amp;/g, "&") : "";
+  };
+  for (const chunk of html.split('class="iusc"').slice(1)) {
+    const img = field(chunk, "murl");
+    if (!img || seen.has(img)) continue;
+    seen.add(img);
+    const page = field(chunk, "purl");
+    results.push({
+      title: stripTags(field(chunk, "t")) || q,
+      url: page || img,
+      source: hostOf(page || img),
+      thumb: field(chunk, "turl") || img,
+      image: img,
+      snippet: "",
+    });
+    if (results.length >= count) break;
+  }
+  return results;
+}
+
+async function commonsImages(q, count = 24) {
+  const api =
+    "https://commons.wikimedia.org/w/api.php?action=query&format=json" +
+    `&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=${count}` +
+    "&prop=imageinfo&iiprop=url&iiurlwidth=500";
+  const data = await fetchJson(api);
+  const pages = Object.values(data?.query?.pages || {}).sort(
+    (a, b) => (a.index || 0) - (b.index || 0)
+  );
+  return pages
+    .filter((p) => p.imageinfo?.[0]?.thumburl)
+    .map((p) => ({
+      title: p.title.replace(/^File:/, "").replace(/\.[a-z0-9]+$/i, ""),
+      url: p.imageinfo[0].descriptionurl,
+      source: "commons.wikimedia.org",
+      thumb: p.imageinfo[0].thumburl,
+      image: p.imageinfo[0].url,
+      snippet: "",
+    }));
+}
+
+async function wikiImages(q, lang, count = 24) {
+  const wikiLang = lang === "ar" ? "ar" : "en";
+  const api =
+    `https://${wikiLang}.wikipedia.org/w/api.php?action=query&format=json` +
+    `&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=50` +
+    "&prop=pageimages&piprop=thumbnail|original&pithumbsize=500";
+  const data = await fetchJson(api);
+  const pages = Object.values(data?.query?.pages || {}).sort(
+    (a, b) => (a.index || 0) - (b.index || 0)
+  );
+  return pages
+    .filter((p) => p.thumbnail?.source)
+    .map((p) => ({
+      title: p.title,
+      url: `https://${wikiLang}.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}`,
+      source: wikiLang + ".wikipedia.org",
+      thumb: p.thumbnail.source,
+      image: p.original?.source || p.thumbnail.source,
+      snippet: "",
+    }));
+}
+
+// ---------- Videos (YouTube) ----------
+async function youtubeVideos(q, count = 18) {
+  const html = await fetchText(
+    "https://www.youtube.com/results?search_query=" + encodeURIComponent(q)
+  );
+  const results = [];
+  const seen = new Set();
+  const re =
+    /"videoRenderer":\{"videoId":"([\w-]{6,})","thumbnail":\{"thumbnails":\[\{"url":"([^"]+)".*?"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"\}.*?"ownerText":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"/g;
+  let m;
+  const unesc = (s) => {
+    try { return JSON.parse('"' + s + '"'); } catch { return s; }
+  };
+  while ((m = re.exec(html)) && results.length < count) {
+    if (seen.has(m[1])) continue;
+    seen.add(m[1]);
+    results.push({
+      title: unesc(m[3]),
+      url: "https://www.youtube.com/watch?v=" + m[1],
+      source: unesc(m[4]) || "YouTube",
+      thumb: m[2].replace(/\\u0026/g, "&"),
+      snippet: "",
+    });
+  }
+  if (!results.length) {
+    const re2 = /"videoId":"([\w-]{11})"/g;
+    while ((m = re2.exec(html)) && results.length < count) {
+      if (seen.has(m[1])) continue;
+      seen.add(m[1]);
+      results.push({
+        title: q,
+        url: "https://www.youtube.com/watch?v=" + m[1],
+        source: "YouTube",
+        thumb: `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg`,
+        snippet: "",
+      });
+    }
+  }
+  return results;
+}
+
+// ---------- Files (Internet Archive + PDF web results) ----------
+async function archiveFiles(q, count = 12) {
+  const api =
+    "https://archive.org/advancedsearch.php?q=" +
+      encodeURIComponent("title:(" + q + ") AND mediatype:texts") +
+    "&fl[]=identifier&fl[]=title&fl[]=description&fl[]=mediatype&fl[]=downloads&fl[]=date" +
+    `&sort[]=downloads+desc&rows=${count}&page=1&output=json`;
+  const data = await fetchJson(api);
+  const docs = data?.response?.docs || [];
+  return docs.map((d) => ({
+    title: Array.isArray(d.title) ? d.title[0] : d.title || d.identifier,
+    url: "https://archive.org/details/" + d.identifier,
+    source: "archive.org · " + (d.mediatype || "file"),
+    snippet: stripTags(Array.isArray(d.description) ? d.description[0] : d.description || "").slice(0, 300),
+    thumb: "https://archive.org/services/img/" + d.identifier,
+    date: d.date ? String(d.date).slice(0, 10) : null,
+  }));
+}
+
+// ---------- Code (GitHub repositories) ----------
+async function githubCode(q, count = 14) {
+  const data = await fetchJson(
+    "https://api.github.com/search/repositories?q=" +
+      encodeURIComponent(q) + "&per_page=" + count + "&sort=stars"
+  );
+  return (data.items || []).map((r) => ({
+    title: r.full_name,
+    url: r.html_url,
+    source: "github.com" + (r.language ? " · " + r.language : ""),
+    snippet: (r.description || "") +
+      (r.stargazers_count ? `  ★ ${r.stargazers_count.toLocaleString()}` : ""),
+    thumb: r.owner?.avatar_url || null,
+    date: r.updated_at ? r.updated_at.slice(0, 10) : null,
+  }));
+}
+
+// ---------- AI answer (extractive, from live sources) ----------
+function buildAnswer(q, wiki, web) {
+  const top = wiki.find((w) => w.snippet && w.snippet.length > 120);
+  if (top) {
+    const sentences = top.snippet.split(/(?<=[.!؟])\s+/).slice(0, 4).join(" ");
+    return { text: sentences, sourceTitle: top.title, sourceUrl: top.url };
+  }
+  const snippets = web.filter((w) => w.snippet).slice(0, 3);
+  if (snippets.length) {
+    return {
+      text: snippets.map((s) => s.snippet).join(" "),
+      sourceTitle: snippets[0].title,
+      sourceUrl: snippets[0].url,
+    };
+  }
+  return null;
+}
+
+async function doSearch(type, q, lang) {
+  const key = type + "|" + lang + "|" + q.toLowerCase();
+  return cached(key, 5 * 60 * 1000, async () => {
+    const safe = (p) => p.catch(() => []);
+    let results = [], answer = null;
+
+    if (type === "images") {
+      results = await safe(commonsImages(q));
+      if (results.length < 8) {
+        results = results.concat(await safe(wikiImages(q, lang)));
+      }
+      if (results.length < 8) {
+        const words = q.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+        const bing = (await safe(bingImages(q))).filter((r) =>
+          words.some((w) => (r.title + " " + r.url).toLowerCase().includes(w))
+        );
+        results = results.concat(bing);
+      }
+    } else if (type === "videos") {
+      results = await safe(youtubeVideos(q));
+    } else if (type === "files") {
+      const [arch, pdfs] = await Promise.all([
+        safe(archiveFiles(q)),
+        safe(bingWeb(q + " filetype:pdf", 8)),
+      ]);
+      results = arch.concat(pdfs);
+    } else if (type === "code") {
+      results = await safe(githubCode(q));
+      if (!results.length) results = await safe(bingWeb(q + " github code", 10));
+    } else if (type === "ai") {
+      const [wiki, web] = await Promise.all([
+        safe(wikipedia(q, lang)),
+        safe(bingWeb(q, 10)),
+      ]);
+      answer = buildAnswer(q, wiki, web);
+      results = wiki.concat(web);
+    } else {
+      // web: Bing results + knowledge card from Wikipedia
+      const [web, wiki] = await Promise.all([
+        safe(bingWeb(q, 12)),
+        safe(wikipedia(q, lang)),
+      ]);
+      answer = buildAnswer(q, wiki, web);
+      results = web.length ? web : wiki;
+    }
+
+    // de-duplicate by URL
+    const seen = new Set();
+    results = results.filter((r) => {
+      if (!r.url || seen.has(r.url)) return false;
+      seen.add(r.url);
+      return true;
+    });
+
+    return { type, query: q, answer, results, count: results.length };
+  });
+}
+
+// ---------- HTTP server ----------
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+  ".webp": "image/webp", ".svg": "image/svg+xml", ".ico": "image/x-icon",
+};
+
+const server = http.createServer(async (req, res) => {
+  const u = new URL(req.url, "http://localhost");
+
+  if (u.pathname === "/api/health") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ ok: true, app: "NEXORA" }));
+  }
+
+  if (u.pathname === "/api/search") {
+    const q = (u.searchParams.get("q") || "").trim().slice(0, 300);
+    const type = ["web", "ai", "images", "videos", "files", "code"].includes(
+      u.searchParams.get("type")
+    ) ? u.searchParams.get("type") : "web";
+    const lang = u.searchParams.get("lang") === "ar" ? "ar" : "en";
+    if (!q) {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ error: "empty query" }));
+    }
+    try {
+      const data = await doSearch(type, q, lang);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      return res.end(JSON.stringify(data));
+    } catch (e) {
+      res.writeHead(502, { "Content-Type": "application/json" });
+      return res.end(JSON.stringify({ error: "search failed", detail: String(e.message || e) }));
+    }
+  }
+
+  // static files
+  let file = u.pathname === "/" ? "/index.html" : u.pathname;
+  const full = path.normalize(path.join(PUBLIC, file));
+  if (!full.startsWith(PUBLIC)) {
+    res.writeHead(403); return res.end("Forbidden");
+  }
+  fs.readFile(full, (err, buf) => {
+    if (err) {
+      // SPA fallback
+      return fs.readFile(path.join(PUBLIC, "index.html"), (e2, b2) => {
+        if (e2) { res.writeHead(404); return res.end("Not found"); }
+        res.writeHead(200, { "Content-Type": MIME[".html"] });
+        res.end(b2);
+      });
+    }
+    res.writeHead(200, {
+      "Content-Type": MIME[path.extname(full)] || "application/octet-stream",
+      "Cache-Control": file.startsWith("/assets/") ? "public, max-age=86400" : "no-cache",
+    });
+    res.end(buf);
+  });
+});
+
+server.listen(PORT, () => console.log("NEXORA listening on " + PORT));
