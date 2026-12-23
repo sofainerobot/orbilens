@@ -1,4 +1,4 @@
-// NEXORA - Futuristic AI Search Engine
+// ORBILENS - Futuristic AI Search Engine
 // Zero-dependency Node server: static site + real multi-source search API.
 const http = require("http");
 const fs = require("fs");
@@ -354,7 +354,7 @@ const server = http.createServer(async (req, res) => {
 
   if (u.pathname === "/api/health") {
     res.writeHead(200, { "Content-Type": "application/json" });
-    return res.end(JSON.stringify({ ok: true, app: "NEXORA" }));
+    return res.end(JSON.stringify({ ok: true, app: "ORBILENS" }));
   }
 
   if (u.pathname === "/api/search") {
@@ -400,4 +400,4 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, () => console.log("NEXORA listening on " + PORT));
+server.listen(PORT, () => console.log("ORBILENS listening on " + PORT));

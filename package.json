@@ -1,1 +1,1 @@
-{"description":"NEXORA - Futuristic AI Search Engine","engines":{"node":">=18"},"main":"server.js","name":"nexora-search","scripts":{"start":"node server.js"},"version":"1.0.0"}
+{"description":"ORBILENS - Futuristic AI Search Engine","engines":{"node":">=18"},"main":"server.js","name":"orbilens-search","scripts":{"start":"node server.js"},"version":"1.0.0"}

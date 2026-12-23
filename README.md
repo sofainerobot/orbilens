@@ -1,4 +1,4 @@
-# NEXORA — Futuristic AI Search Engine
+# ORBILENS — Futuristic AI Search Engine
 
 Explore Beyond Limits. Search smarter. Discover more.
 
