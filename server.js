@@ -358,6 +358,13 @@ async function doSearch(type, q, lang) {
       results = /[\u0600-\u06FF]/.test(q) && wiki.length ? wiki.concat(web) : (web.length ? web : wiki);
     }
 
+    // relevance filter: keep results matching query words
+    const qwords=(qEn+" "+q).toLowerCase().split(/\s+/).filter(w=>w.length>2);
+    if(qwords.length && type!=="images"){
+      const scored=results.map(r=>({r,s:qwords.filter(w=>(r.title+" "+(r.snippet||"")).toLowerCase().includes(w)).length}));
+      const good=scored.filter(x=>x.s>0).sort((a,b)=>b.s-a.s).map(x=>x.r);
+      if(good.length>=3) results=good;
+    }
     // de-duplicate by URL
     const seen = new Set();
     results = results.filter((r) => {
