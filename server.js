@@ -400,4 +400,7 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, () => console.log("ORBILENS listening on " + PORT));
+if (require.main === module) {
+  server.listen(PORT, () => console.log("ORBILENS listening on " + PORT));
+}
+module.exports = { doSearch };
