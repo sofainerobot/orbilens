@@ -113,7 +113,7 @@ async function wikipedia(q, lang) {
   const wikiLang = lang === "ar" ? "ar" : "en";
   const api =
     `https://${wikiLang}.wikipedia.org/w/api.php?action=query&format=json` +
-    `&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=6` +
+    `&generator=search&gsrsearch=${encodeURIComponent(q+" filetype:bitmap")}&gsrlimit=6` +
     `&prop=extracts|pageimages&exintro=1&explaintext=1&exchars=900` +
     `&piprop=thumbnail&pithumbsize=400`;
   const data = await fetchJson(api);
@@ -161,7 +161,7 @@ async function bingImages(q, count = 24) {
 async function commonsImages(q, count = 24) {
   const api =
     "https://commons.wikimedia.org/w/api.php?action=query&format=json" +
-    `&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=${count}` +
+    `&generator=search&gsrsearch=${encodeURIComponent(q+" filetype:bitmap")}&gsrnamespace=6&gsrlimit=${count}` +
     "&prop=imageinfo&iiprop=url&iiurlwidth=500";
   const data = await fetchJson(api);
   const pages = Object.values(data?.query?.pages || {}).sort(
@@ -183,7 +183,7 @@ async function wikiImages(q, lang, count = 24) {
   const wikiLang = lang === "ar" ? "ar" : "en";
   const api =
     `https://${wikiLang}.wikipedia.org/w/api.php?action=query&format=json` +
-    `&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=50` +
+    `&generator=search&gsrsearch=${encodeURIComponent(q+" filetype:bitmap")}&gsrlimit=50` +
     "&prop=pageimages&piprop=thumbnail|original&pithumbsize=500";
   const data = await fetchJson(api);
   const pages = Object.values(data?.query?.pages || {}).sort(
@@ -289,6 +289,22 @@ function learnGuide(q){
   return {text, sourceTitle:"ORBILENS Guide", sourceUrl:""};
 }
 
+
+async function aiAnswer(q,lang){
+  const sys="You are ORBILENS AI. Answer clearly and helpfully in the same language as the user. If asked how to learn something, give a step-by-step plan from zero.";
+  try{
+    if(process.env.GROQ_API_KEY){
+      const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+process.env.GROQ_API_KEY},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:[{role:"system",content:sys},{role:"user",content:q}]})});
+      const d=await r.json(); const t=d.choices?.[0]?.message?.content; if(t) return {text:t,sourceTitle:"ORBILENS AI",sourceUrl:""};
+    }
+  }catch{}
+  try{
+    const r=await fetch("https://text.pollinations.ai/openai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"openai",messages:[{role:"system",content:sys},{role:"user",content:q}]})});
+    const d=await r.json(); const t=d.choices?.[0]?.message?.content; if(t) return {text:t,sourceTitle:"ORBILENS AI",sourceUrl:""};
+  }catch{}
+  return null;
+}
+
 // ---------- AI answer (extractive, from live sources) ----------
 function buildAnswer(q, wiki, web) {
   const top = wiki.find((w) => w.snippet && w.snippet.length > 120);
@@ -328,7 +344,7 @@ async function doSearch(type, q, lang) {
         const bing = (await safe(bingImages(qEn))).filter((r) =>
           words.some((w) => (r.title + " " + r.url).toLowerCase().includes(w))
         );
-        results = results.concat(bing);
+        results = results.concat(bing.length?bing:await safe(bingImages(qEn)));
       }
     } else if (type === "videos") {
       results = await safe(youtubeVideos(qEn));
@@ -346,7 +362,7 @@ async function doSearch(type, q, lang) {
         safe(wikipedia(q, lang)),
         safe(bingWeb(qEn, 10)),
       ]);
-      answer = learnGuide(q) || buildAnswer(q, wiki, web);
+      answer = learnGuide(q) || await aiAnswer(q,lang) || buildAnswer(q, wiki, web);
       results = wiki.concat(web);
     } else {
       // web: Bing results + knowledge card from Wikipedia
@@ -354,7 +370,7 @@ async function doSearch(type, q, lang) {
         safe(bingWeb(qEn, 12)),
         safe(wikipedia(q, lang)),
       ]);
-      answer = learnGuide(q) || buildAnswer(q, wiki, web);
+      answer = learnGuide(q) || await aiAnswer(q,lang) || buildAnswer(q, wiki, web);
       results = /[\u0600-\u06FF]/.test(q) && wiki.length ? wiki.concat(web) : (web.length ? web : wiki);
     }
 
