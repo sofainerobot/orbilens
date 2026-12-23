@@ -138,6 +138,32 @@ async function tavilyWeb(q,count=12){
   return d.results.map(x=>({title:x.title,url:x.url,source:hostOf(x.url),snippet:stripTags(x.content||"").slice(0,300),thumb:null,date:x.published_date||null}));
 }
 
+
+async function firecrawlWeb(q,count=12){
+  const r=await fetch("https://api.firecrawl.dev/v2/search",{method:"POST",headers:{"Content-Type":"application/json",...(process.env.FIRECRAWL_API_KEY?{Authorization:"Bearer "+process.env.FIRECRAWL_API_KEY}:{})},body:JSON.stringify({query:q,limit:count})});
+  const d=await r.json(); const arr=d.data?.web||[];
+  if(!arr.length) throw new Error("firecrawl empty");
+  return arr.map(x=>({title:x.title,url:x.url,source:hostOf(x.url),snippet:stripTags(x.description||"").slice(0,300),thumb:null,date:null}));
+}
+async function exaWeb(q,count=12){
+  if(!process.env.EXA_API_KEY) throw new Error("no exa key");
+  const r=await fetch("https://api.exa.ai/search",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":process.env.EXA_API_KEY},body:JSON.stringify({query:q,numResults:count})});
+  const d=await r.json(); if(!d.results?.length) throw new Error("exa empty");
+  return d.results.map(x=>({title:x.title,url:x.url,source:hostOf(x.url),snippet:stripTags(x.text||"").slice(0,300),thumb:x.image||null,date:x.publishedDate||null}));
+}
+async function serperWeb(q,count=12){
+  if(!process.env.SERPER_API_KEY) throw new Error("no serper key");
+  const r=await fetch("https://google.serper.dev/search",{method:"POST",headers:{"Content-Type":"application/json","X-API-KEY":process.env.SERPER_API_KEY},body:JSON.stringify({q,num:count})});
+  const d=await r.json(); if(!d.organic?.length) throw new Error("serper empty");
+  return d.organic.map(x=>({title:x.title,url:x.link,source:hostOf(x.link),snippet:x.snippet||"",thumb:null,date:x.date||null}));
+}
+async function allWeb(q,qEn,count=12){
+  const settled=await Promise.allSettled([tavilyWeb(q,count),firecrawlWeb(q,count),exaWeb(q,count),serperWeb(q,count)]);
+  let out=[]; for(const x of settled) if(x.status==="fulfilled") out=out.concat(x.value);
+  if(!out.length) out=await bingWeb(qEn.split(" ").reverse().join(" "),count);
+  return out;
+}
+
 async function braveWeb(q,count=12){
   const html=await fetchText("https://search.brave.com/search?q="+encodeURIComponent(q));
   const out=[];const seen=new Set();
@@ -386,14 +412,14 @@ async function doSearch(type, q, lang) {
     } else if (type === "ai") {
       const [wiki, web] = await Promise.all([
         safe(wikipedia(q, lang)),
-        safe(tavilyWeb(q,10).catch(()=>bingWeb(qEn.split(" ").reverse().join(" "),10))),
+        safe(allWeb(q,qEn,10)),
       ]);
       answer = learnGuide(q) || await aiAnswer(q,lang,(wiki.concat(web)).slice(0,5).map(r=>r.title+": "+(r.snippet||"")).join("\n")) || buildAnswer(q, wiki, web);
       results = wiki.concat(web);
     } else {
       // web: Bing results + knowledge card from Wikipedia
       const [web, wiki] = await Promise.all([
-        safe(tavilyWeb(q,12).catch(()=>bingWeb(qEn.split(" ").reverse().join(" "),12))),
+        safe(allWeb(q,qEn,12)),
         safe(wikipedia(q, lang)),
       ]);
       answer = learnGuide(q) || await aiAnswer(q,lang,(wiki.concat(web)).slice(0,5).map(r=>r.title+": "+(r.snippet||"")).join("\n")) || buildAnswer(q, wiki, web);
