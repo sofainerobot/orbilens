@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<link rel="preload" as="image" href="assets/ring.webp" fetchpriority="high">
+<link rel="preload" as="image" href="assets/ring-exact.webp" fetchpriority="high">
 <title>ORBILENS — Explore Beyond Limits</title>
 <meta name="description" content="ORBILENS is a futuristic AI search engine. Search smarter. Discover more.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='38' fill='none' stroke='%2322d3ee' stroke-width='10'/%3E%3C/svg%3E">
@@ -625,6 +625,7 @@ mix-blend-mode:screen;animation:ringRotate 7s linear infinite}
 @media(min-width:900px){.dash{grid-template-columns:230px minmax(0,1fr)}}
 .bg-hero{background:url('/assets/ring-exact.webp') right 8vh/72vw auto no-repeat,#01030a;opacity:.95}
 @media(min-width:900px){.bg-hero{background-size:52vw auto}}
+.card img{loading:eager}
 </style>
 </head>
 <body>
@@ -972,7 +973,7 @@ function renderCards() {
   const order = ["ai", "web", "images", "videos", "files", "code"];
   $("#sectionCards").innerHTML = order.map((ty) => `
     <button class="card ${state.type === ty ? "active" : ""}" data-type="${ty}">
-      <img src="/assets/${TYPE_IMG[ty]}.webp" alt="${esc(t().cards[ty][0])}" loading="lazy">
+      <img src="/assets/${TYPE_IMG[ty]}.webp" alt="${esc(t().cards[ty][0])}" loading="eager" fetchpriority="high">
       <div class="card-body"><h3>${esc(t().cards[ty][0])}</h3><p>${esc(t().cards[ty][1])}</p></div>
     </button>`).join("");
   document.querySelectorAll(".card").forEach((c) =>
@@ -1109,7 +1110,7 @@ function renderResults(data) {
   if (state.type === "images") {
     html += '<div class="img-grid">' + results.map((r) => `
       <a class="img-item" href="${esc(r.url)}" target="_blank" rel="noopener">
-        <img src="${esc(r.thumb || r.image)}" alt="${esc(r.title)}" loading="lazy"
+        <img src="${esc(r.thumb || r.image)}" alt="${esc(r.title)}" loading="eager" fetchpriority="high"
              onerror="this.parentElement.style.display='none'">
         <div class="cap">${esc(r.title)} · ${esc(r.source)}</div>
       </a>`).join("") + "</div>";
@@ -1117,7 +1118,7 @@ function renderResults(data) {
     html += '<div class="vid-grid">' + results.map((r) => `
       <a class="vid-item" href="${esc(r.url)}" target="_blank" rel="noopener">
         <div class="vthumb">
-          <img src="${esc(r.thumb)}" alt="${esc(r.title)}" loading="lazy">
+          <img src="${esc(r.thumb)}" alt="${esc(r.title)}" loading="eager" fetchpriority="high">
           <div class="play"><span><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></span></div>
         </div>
         <div class="v-body"><h4>${esc(r.title)}</h4><p>${esc(r.source)}</p></div>
@@ -1138,7 +1139,7 @@ function renderResults(data) {
       <div class="res-row">
         <div class="res-title">
           ${r.thumb
-            ? `<img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="this.remove()">`
+            ? `<img src="${esc(r.thumb)}" alt="" loading="eager" fetchpriority="high" onerror="this.remove()">`
             : `<span class="f-ico"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg></span>`}
           <div style="min-width:0">
             <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a>
