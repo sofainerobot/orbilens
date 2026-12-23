@@ -129,6 +129,24 @@ async function wikipedia(q, lang) {
   }));
 }
 
+
+async function braveWeb(q,count=12){
+  const html=await fetchText("https://search.brave.com/search?q="+encodeURIComponent(q));
+  const out=[];const seen=new Set();
+  const re=/<div class="title search-snippet-title[^"]*" title="([^"]+)"/g;
+  let m;
+  while((m=re.exec(html))&&out.length<count){
+    const before=html.slice(Math.max(0,m.index-3000),m.index);
+    const hrefs=[...before.matchAll(/href="(https?:\/\/[^"]+)"/g)];
+    const url=(hrefs[hrefs.length-1]?.[1]||"").replace(/&amp;/g,"&");
+    if(!url||seen.has(url)||/brave\.com/.test(url))continue; seen.add(url);
+    const after=html.slice(m.index,m.index+2500);
+    const desc=after.match(/class="content[^"]*"[^>]*>([\s\S]*?)<\/div>/);
+    out.push({title:stripTags(m[1]),url,source:hostOf(url),snippet:desc?stripTags(desc[1]).slice(0,300):"",thumb:null,date:null});
+  }
+  return out;
+}
+
 // ---------- Images (Bing Images + Wikimedia Commons fallback) ----------
 async function bingImages(q, count = 24) {
   const html = await fetchText(
@@ -360,14 +378,14 @@ async function doSearch(type, q, lang) {
     } else if (type === "ai") {
       const [wiki, web] = await Promise.all([
         safe(wikipedia(q, lang)),
-        safe(bingWeb(qEn, 10)),
+        safe(bingWeb(qEn.split(" ").reverse().join(" "), 10)),
       ]);
       answer = learnGuide(q) || await aiAnswer(q,lang) || buildAnswer(q, wiki, web);
       results = wiki.concat(web);
     } else {
       // web: Bing results + knowledge card from Wikipedia
       const [web, wiki] = await Promise.all([
-        safe(bingWeb(qEn, 12)),
+        safe(bingWeb(qEn.split(" ").reverse().join(" "), 12)),
         safe(wikipedia(q, lang)),
       ]);
       answer = learnGuide(q) || await aiAnswer(q,lang) || buildAnswer(q, wiki, web);
